@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="open_torch_card"
+        android:enabled="true"
+        android:icon="@drawable/ic_flashlight"
+        android:shortcutShortLabel="@string/shortcut_torch_short"
+        android:shortcutLongLabel="@string/shortcut_torch_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.origintorch.torch"
+            android:targetClass="com.origintorch.torch.TorchCardActivity" />
+    </shortcut>
+</shortcuts>
