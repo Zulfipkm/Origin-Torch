@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val developerText = TextView(this).apply {
-            text = "App Developed by Sulfi Panamkavil"
+            text = "app developed by Sulfi Panamkavil"
             textSize = 12f
             setTextColor(Color.parseColor("#B8FFFFFF"))
             setPadding(0, 0, 0, dp(14))
@@ -105,7 +105,9 @@ class MainActivity : AppCompatActivity() {
                 refreshUi()
             }
             onBrightnessChanged = { value ->
+                isTorchOn = value > 0.02f
                 TorchController.setBrightness(this@MainActivity, value)
+                refreshUi()
             }
             onSpreadChanged = { value ->
                 TorchController.setSpread(this@MainActivity, value)
