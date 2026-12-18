@@ -1,4 +1,4 @@
-package com.example.torchclone
+package com.example.torchc
 
 import android.animation.ValueAnimator
 import android.content.Context
