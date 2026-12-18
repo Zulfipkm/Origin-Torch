@@ -17,6 +17,9 @@ object TorchController {
         isOn = enabled
         if (!enabled) {
             TorchIslandService.syncState(context, false, brightness)
+            FloatingTorchOverlay.hide()
+        } else {
+            FloatingTorchOverlay.syncCardState()
         }
     }
 
@@ -25,20 +28,35 @@ object TorchController {
         isOn = enable
         applyCameraTorch(context)
         TorchIslandService.syncState(context, isOn, brightness)
+        if (isOn) {
+            FloatingTorchOverlay.syncCardState()
+        } else {
+            FloatingTorchOverlay.hide()
+        }
     }
 
     fun setBrightness(context: Context, value: Float) {
-        brightness = value.coerceIn(0.05f, 1f)
-        if (isOn) {
-            applyCameraTorch(context)
-            TorchIslandService.syncState(context, true, brightness)
+        val clamped = value.coerceIn(0f, 1f)
+        if (clamped <= 0.02f) {
+            brightness = 0.05f
+            if (isOn) {
+                setTorch(context, false, brightness)
+            }
+            return
         }
+
+        brightness = clamped.coerceIn(0.05f, 1f)
+        isOn = true
+        applyCameraTorch(context)
+        TorchIslandService.syncState(context, true, brightness)
+        FloatingTorchOverlay.syncCardState()
     }
 
     fun setSpread(context: Context, value: Float) {
         spread = value.coerceIn(0f, 1f)
         if (isOn) {
             applyCameraTorch(context)
+            FloatingTorchOverlay.syncCardState()
         }
     }
 
