@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.torchclone"
+    namespace = "com.origintorch.torch"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.torchclone"
+        applicationId = "com.origintorch.torch"
         minSdk = 33
         targetSdk = 35
         versionCode = 1
