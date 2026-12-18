@@ -92,6 +92,7 @@ class TorchCardActivity : AppCompatActivity() {
                 TorchController.setTorch(this@TorchCardActivity, next, brightnessFraction)
             }
             onBrightnessChanged = { value ->
+                isTorchOn = value > 0.02f
                 TorchController.setBrightness(this@TorchCardActivity, value)
             }
             onSpreadChanged = { value ->
