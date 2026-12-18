@@ -31,8 +31,8 @@ class IosTorchCardView @JvmOverloads constructor(
     private data class Firefly(
         var xFrac: Float,
         var yFrac: Float,
-        var vx: Float,
-        var vy: Float,
+        val vx: Float,
+        val vy: Float,
         val radius: Float,
         val phase: Float,
         val blinkSpeed: Float,
@@ -274,7 +274,6 @@ class IosTorchCardView @JvmOverloads constructor(
         )
         canvas.drawRect(cardRect, glassFillPaint)
 
-        // Minnaminung / firefly particles with soft glow & twinkle flares
         for (f in fireflies) {
             val rawWave = sin((elapsedSec * f.blinkSpeed + f.phase).toDouble())
             val twinkle = ((rawWave + 1.0) * 0.5).toFloat()
@@ -440,9 +439,10 @@ class IosTorchCardView @JvmOverloads constructor(
                 if (isDragging) {
                     if (abs(dy) >= abs(dx)) {
                         val delta = dy / (height * 0.55f)
-                        brightnessFraction = (brightnessFraction + delta).coerceIn(0f, 1f)
-                        isTorchOn = brightnessFraction > 0.02f
-                        onBrightnessChanged?.invoke(brightnessFraction)
+                        val nextBrightness = (brightnessFraction + delta).coerceIn(0f, 1f)
+                        brightnessFraction = nextBrightness
+                        isTorchOn = nextBrightness > 0.02f
+                        onBrightnessChanged?.invoke(nextBrightness)
                     } else {
                         val delta = dx / (width * 0.7f)
                         spreadFraction = (spreadFraction + delta).coerceIn(0f, 1f)
