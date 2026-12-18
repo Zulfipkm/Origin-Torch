@@ -9,65 +9,139 @@ import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
+import androidx.core.view.WindowCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var backdropView: LiquidGlassBackdropView
+    private lateinit var previewCard: IosTorchCardView
     private lateinit var statusText: TextView
-    private lateinit var overlayButton: Button
-    private lateinit var toggleTorchButton: Button
+    private lateinit var overlayButton: AppCompatButton
+    private lateinit var toggleTorchButton: AppCompatButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setBackgroundDrawableResource(android.R.color.transparent)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
 
-        val root = LinearLayout(this).apply {
+        val container = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+
+        backdropView = LiquidGlassBackdropView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.parseColor("#111318"))
-            setPadding(dp(24), dp(48), dp(24), dp(24))
+            setPadding(dp(20), dp(64), dp(20), dp(28))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
 
+        val glassPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundResource(R.drawable.bg_liquid_glass_panel)
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
         val titleText = TextView(this).apply {
             text = getString(R.string.app_name)
             textSize = 24f
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#FFFFFF"))
         }
 
         statusText = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#B8C0CC"))
-            setPadding(0, dp(12), 0, dp(20))
+            textSize = 13f
+            setTextColor(Color.parseColor("#E6F2FF"))
+            setPadding(0, dp(6), 0, dp(16))
         }
 
-        overlayButton = Button(this).apply {
+        val cardSize = dp(204)
+        previewCard = IosTorchCardView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(cardSize, cardSize)
+            isTorchOn = TorchController.isOn
+            brightnessFraction = TorchController.brightness
+            spreadFraction = TorchController.spread
+
+            onTogglePower = {
+                val next = !isTorchOn
+                isTorchOn = next
+                TorchController.setTorch(this@MainActivity, next, brightnessFraction)
+                refreshUi()
+            }
+            onBrightnessChanged = { value ->
+                TorchController.setBrightness(this@MainActivity, value)
+            }
+            onSpreadChanged = { value ->
+                TorchController.setSpread(this@MainActivity, value)
+            }
+        }
+
+        glassPanel.addView(titleText)
+        glassPanel.addView(statusText)
+        glassPanel.addView(previewCard)
+
+        fun makeGlassButton(label: String): AppCompatButton = AppCompatButton(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.parseColor("#FFFFFF"))
+            setBackgroundResource(R.drawable.bg_liquid_glass_button)
+            backgroundTintList = null
+            stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52)
-            )
+                dp(54)
+            ).apply {
+                topMargin = dp(12)
+            }
+            setOnTouchListener { v, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    val loc = IntArray(2)
+                    v.getLocationOnScreen(loc)
+                    backdropView.triggerGlossRipple(loc[0] + event.x, loc[1] + event.y)
+                }
+                false
+            }
+        }
+
+        overlayButton = makeGlassButton("Enable Display over other apps").apply {
             setOnClickListener {
                 OverlayPermissionHelper.openOverlaySettings(this@MainActivity)
             }
         }
 
-        toggleTorchButton = Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52)
-            ).apply {
-                topMargin = dp(12)
-            }
+        toggleTorchButton = makeGlassButton("Toggle Flashlight").apply {
             setOnClickListener {
                 val nextState = !TorchController.isOn
                 TorchController.setTorch(this@MainActivity, nextState, TorchController.brightness)
@@ -79,14 +153,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val openCardButton = Button(this).apply {
-            text = "Open Torch Card (Long-press Toggle)"
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52)
-            ).apply {
-                topMargin = dp(12)
-            }
+        val openCardButton = makeGlassButton("Open Torch Card").apply {
             setOnClickListener {
                 openTopTorchCard()
             }
@@ -98,14 +165,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val addTileButton = Button(this).apply {
-            text = "Add Quick Settings Tile"
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52)
-            ).apply {
-                topMargin = dp(12)
-            }
+        val addTileButton = makeGlassButton("Add Quick Settings Tile").apply {
             setOnClickListener {
                 val component = ComponentName(this@MainActivity, TorchTileService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -128,17 +188,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        root.addView(titleText)
-        root.addView(statusText)
-        root.addView(overlayButton)
-        root.addView(toggleTorchButton)
-        root.addView(openCardButton)
-        root.addView(addTileButton)
-        setContentView(root)
+        content.addView(glassPanel)
+        content.addView(overlayButton)
+        content.addView(toggleTorchButton)
+        content.addView(openCardButton)
+        content.addView(addTileButton)
+
+        container.addView(backdropView)
+        container.addView(content)
+        setContentView(container)
     }
 
     override fun onResume() {
         super.onResume()
+        previewCard.isTorchOn = TorchController.isOn
+        previewCard.brightnessFraction = TorchController.brightness
+        previewCard.spreadFraction = TorchController.spread
         refreshUi()
     }
 
@@ -156,10 +221,11 @@ class MainActivity : AppCompatActivity() {
     private fun refreshUi() {
         val allowed = OverlayPermissionHelper.canDrawOverlays(this)
         val torchState = if (TorchController.isOn) "ON" else "OFF"
+        backdropView.setTorchActiveBoost(TorchController.isOn)
         statusText.text = if (allowed) {
-            "Torch: $torchState • Overlay: Enabled"
+            "Torch: $torchState • Liquid Glass • Overlay Ready"
         } else {
-            "Torch: $torchState • Overlay: Disabled"
+            "Torch: $torchState • Liquid Glass • Overlay Off"
         }
         overlayButton.text = if (allowed) {
             "Manage Overlay Permission"
