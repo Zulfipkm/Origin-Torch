@@ -2,7 +2,6 @@ package com.origintorch.torch
 
 import android.app.Application
 import android.content.Context
-import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 
 class TorchApp : Application() {
@@ -13,7 +12,7 @@ class TorchApp : Application() {
     private val globalTorchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
             if (cameraId == torchCameraId) {
-                TorchController.syncExternalState(enabled)
+                TorchController.syncExternalState(this@TorchApp, enabled)
             }
         }
     }
@@ -24,11 +23,7 @@ class TorchApp : Application() {
 
         val manager = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
         cameraManager = manager
-        torchCameraId = manager.cameraIdList.firstOrNull { id ->
-            val chars = manager.getCameraCharacteristics(id)
-            chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
-                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        }
+        torchCameraId = TorchController.findBackFlashCameraId(manager)
         try {
             manager.registerTorchCallback(globalTorchCallback, null)
         } catch (_: Exception) {
