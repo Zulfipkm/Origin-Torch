@@ -1,4 +1,4 @@
-package com.example.torchclone
+package com.origintorch.torch
 
 import android.app.StatusBarManager
 import android.content.ComponentName
