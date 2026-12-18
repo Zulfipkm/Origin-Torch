@@ -31,7 +31,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.setBackgroundDrawableResource(android.R.color.transparent)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
 
@@ -43,7 +42,6 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.TRANSPARENT)
         }
 
         backdropView = LiquidGlassBackdropView(this).apply {
@@ -83,7 +81,14 @@ class MainActivity : AppCompatActivity() {
         statusText = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.parseColor("#E6F2FF"))
-            setPadding(0, dp(6), 0, dp(16))
+            setPadding(0, dp(6), 0, dp(4))
+        }
+
+        val developerText = TextView(this).apply {
+            text = "app developed by Sulfi Panamkavil"
+            textSize = 12f
+            setTextColor(Color.parseColor("#B8FFFFFF"))
+            setPadding(0, 0, 0, dp(14))
         }
 
         val cardSize = dp(204)
@@ -109,6 +114,7 @@ class MainActivity : AppCompatActivity() {
 
         glassPanel.addView(titleText)
         glassPanel.addView(statusText)
+        glassPanel.addView(developerText)
         glassPanel.addView(previewCard)
 
         fun makeGlassButton(label: String): AppCompatButton = AppCompatButton(this).apply {
@@ -208,6 +214,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openTopTorchCard() {
+        if (OverlayPermissionHelper.canDrawOverlays(this)) {
+            FloatingTorchOverlay.show(this)
+            return
+        }
         val intent = Intent(this, TorchCardActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
