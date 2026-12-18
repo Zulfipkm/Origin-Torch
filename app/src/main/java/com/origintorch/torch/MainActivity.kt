@@ -1,8 +1,10 @@
 package com.origintorch.torch
 
+import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
@@ -18,12 +20,13 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
     private lateinit var overlayButton: Button
+    private lateinit var toggleTorchButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val dp = resources.displayMetrics.density
-        fun dp(value: Int): Int = (value * dp).toInt()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -58,8 +61,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val openCardButton = Button(this).apply {
-            text = "Open Torch Card"
+        toggleTorchButton = Button(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(52)
@@ -67,12 +69,18 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(12)
             }
             setOnClickListener {
-                startActivity(Intent(this@MainActivity, TorchCardActivity::class.java))
+                val nextState = !TorchController.isOn
+                TorchController.setTorch(this@MainActivity, nextState, TorchController.brightness)
+                refreshUi()
+            }
+            setOnLongClickListener {
+                openTopTorchCard()
+                true
             }
         }
 
-        val toggleTorchButton = Button(this).apply {
-            text = "Toggle Flashlight"
+        val openCardButton = Button(this).apply {
+            text = "Open Torch Card (Long-press Toggle)"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(52)
@@ -80,9 +88,13 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(12)
             }
             setOnClickListener {
-                val next = !TorchController.isOn
-                TorchController.setTorch(this@MainActivity, next, TorchController.brightness)
-                refreshOverlayUi()
+                openTopTorchCard()
+            }
+            setOnLongClickListener {
+                val nextState = !TorchController.isOn
+                TorchController.setTorch(this@MainActivity, nextState, TorchController.brightness)
+                refreshUi()
+                true
             }
         }
 
@@ -95,12 +107,13 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(12)
             }
             setOnClickListener {
+                val component = ComponentName(this@MainActivity, TorchTileService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val statusBarManager = getSystemService(android.app.StatusBarManager::class.java)
+                    val statusBarManager = getSystemService(StatusBarManager::class.java)
                     statusBarManager?.requestAddTileService(
-                        ComponentName(this@MainActivity, TorchTileService::class.java),
+                        component,
                         getString(R.string.app_name),
-                        android.graphics.drawable.Icon.createWithResource(this@MainActivity, R.drawable.ic_flashlight),
+                        Icon.createWithResource(this@MainActivity, R.drawable.ic_flashlight),
                         mainExecutor
                     ) { result ->
                         Toast.makeText(
@@ -110,10 +123,7 @@ class MainActivity : AppCompatActivity() {
                         ).show()
                     }
                 } else {
-                    TileService.requestListeningState(
-                        this@MainActivity,
-                        ComponentName(this@MainActivity, TorchTileService::class.java)
-                    )
+                    TileService.requestListeningState(this@MainActivity, component)
                 }
             }
         }
@@ -121,28 +131,45 @@ class MainActivity : AppCompatActivity() {
         root.addView(titleText)
         root.addView(statusText)
         root.addView(overlayButton)
-        root.addView(openCardButton)
         root.addView(toggleTorchButton)
+        root.addView(openCardButton)
         root.addView(addTileButton)
         setContentView(root)
     }
 
     override fun onResume() {
         super.onResume()
-        refreshOverlayUi()
+        refreshUi()
     }
 
-    private fun refreshOverlayUi() {
+    private fun openTopTorchCard() {
+        val intent = Intent(this, TorchCardActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
+        startActivity(intent)
+    }
+
+    private fun refreshUi() {
         val allowed = OverlayPermissionHelper.canDrawOverlays(this)
+        val torchState = if (TorchController.isOn) "ON" else "OFF"
         statusText.text = if (allowed) {
-            "Display over other apps: Enabled"
+            "Torch: $torchState • Overlay: Enabled"
         } else {
-            "Display over other apps: Disabled (required for reliable tile popups)"
+            "Torch: $torchState • Overlay: Disabled"
         }
         overlayButton.text = if (allowed) {
             "Manage Overlay Permission"
         } else {
             "Enable Display over other apps"
+        }
+        toggleTorchButton.text = if (TorchController.isOn) {
+            "Turn Flashlight OFF (Hold for Card)"
+        } else {
+            "Turn Flashlight ON (Hold for Card)"
         }
     }
 }
