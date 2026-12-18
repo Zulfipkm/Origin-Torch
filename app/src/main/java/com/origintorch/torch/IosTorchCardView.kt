@@ -11,10 +11,10 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
+import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import kotlin.math.abs
 import kotlin.math.cos
@@ -28,15 +28,16 @@ class IosTorchCardView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private data class SparkParticle(
+    private data class Firefly(
         var xFrac: Float,
         var yFrac: Float,
         var vx: Float,
         var vy: Float,
         val radius: Float,
         val phase: Float,
-        val speed: Float,
-        val isWhite: Boolean
+        val blinkSpeed: Float,
+        val driftPhase: Float,
+        val isBrightCore: Boolean
     )
 
     var isTorchOn: Boolean = false
@@ -81,30 +82,66 @@ class IosTorchCardView @JvmOverloads constructor(
     private var renderedBrightness = brightnessFraction
     private var renderedSpread = spreadFraction
     private var sheenShift = 0f
-    private var sparkleTime = 0f
+    private var elapsedSec = 0f
+    private var lastFrameNanos = 0L
+    private var isLoopRunning = false
 
     private var glowAnimator: ValueAnimator? = null
     private var brightnessAnimator: ValueAnimator? = null
     private var spreadAnimator: ValueAnimator? = null
-    private var sparkleAnimator: ValueAnimator? = null
 
-    private val particles = List(28) { idx ->
-        val rng = Random(idx * 97 + 13)
-        SparkParticle(
+    private val fireflies = List(34) { idx ->
+        val rng = Random(idx * 131 + 19)
+        Firefly(
             xFrac = rng.nextFloat(),
             yFrac = rng.nextFloat(),
-            vx = (rng.nextFloat() - 0.5f) * 0.0038f,
-            vy = -0.0018f - rng.nextFloat() * 0.0035f,
-            radius = 1.6f + rng.nextFloat() * 3.1f,
+            vx = (rng.nextFloat() - 0.5f) * 0.09f,
+            vy = -0.05f - rng.nextFloat() * 0.11f,
+            radius = 3.2f + rng.nextFloat() * 4.5f,
             phase = rng.nextFloat() * 6.283f,
-            speed = 1.8f + rng.nextFloat() * 3.4f,
-            isWhite = idx % 2 == 0
+            blinkSpeed = 2.2f + rng.nextFloat() * 3.8f,
+            driftPhase = rng.nextFloat() * 6.283f,
+            isBrightCore = idx % 3 != 0
         )
+    }
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!isAttachedToWindow || !isLoopRunning) return
+
+            if (lastFrameNanos == 0L) {
+                lastFrameNanos = frameTimeNanos
+            }
+            val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastFrameNanos = frameTimeNanos
+            elapsedSec += dt
+
+            for (f in fireflies) {
+                val sway = sin((elapsedSec * 1.6f + f.driftPhase).toDouble()).toFloat() * 0.04f
+                f.xFrac += (f.vx + sway) * dt
+                f.yFrac += f.vy * dt
+
+                if (f.yFrac < -0.08f) {
+                    f.yFrac = 1.08f
+                    f.xFrac = ((f.xFrac + 0.29f) % 1f).coerceIn(0f, 1f)
+                }
+                if (f.xFrac < -0.08f) f.xFrac = 1.08f
+                if (f.xFrac > 1.08f) f.xFrac = -0.08f
+            }
+
+            invalidate()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
     }
 
     private val glassFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val flarePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.6f
@@ -151,28 +188,16 @@ class IosTorchCardView @JvmOverloads constructor(
     private var downY = 0f
     private var isDragging = false
 
-    private fun startSparkleLoop() {
-        if (sparkleAnimator?.isRunning == true) return
-        sparkleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1000L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                sparkleTime += 0.065f
-                for (p in particles) {
-                    p.xFrac += p.vx
-                    p.yFrac += p.vy
-                    if (p.yFrac < -0.05f) {
-                        p.yFrac = 1.05f
-                        p.xFrac = ((p.xFrac + 0.37f) % 1f).coerceIn(0f, 1f)
-                    }
-                    if (p.xFrac < -0.05f) p.xFrac = 1.05f
-                    if (p.xFrac > 1.05f) p.xFrac = -0.05f
-                }
-                invalidate()
-            }
-            start()
-        }
+    private fun startFireflyLoop() {
+        if (isLoopRunning) return
+        isLoopRunning = true
+        lastFrameNanos = 0L
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    private fun stopFireflyLoop() {
+        isLoopRunning = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
     }
 
     private fun animateGlowTo(target: Float) {
@@ -216,13 +241,15 @@ class IosTorchCardView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startSparkleLoop()
+        startFireflyLoop()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
         val cx = w / 2f
         val cornerRadius = w * 0.22f
 
@@ -238,42 +265,51 @@ class IosTorchCardView @JvmOverloads constructor(
         glassFillPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.parseColor("#54FFFFFF"),
-                Color.parseColor("#24192230"),
-                Color.parseColor("#380A0D14")
+                Color.parseColor("#44FFFFFF"),
+                Color.parseColor("#1D192230"),
+                Color.parseColor("#2E0A0D14")
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(cardRect, glassFillPaint)
 
-        for (p in particles) {
-            val twinkle = ((sin((sparkleTime * p.speed + p.phase).toDouble()) + 1.0) * 0.5).toFloat()
-            val alpha = (25 + (215 * twinkle)).roundToInt().coerceIn(0, 255)
-            val px = p.xFrac * w
-            val py = p.yFrac * h
-            val r = p.radius * (0.65f + 0.65f * twinkle)
+        // Minnaminung / firefly particles with soft glow & twinkle flares
+        for (f in fireflies) {
+            val rawWave = sin((elapsedSec * f.blinkSpeed + f.phase).toDouble())
+            val twinkle = ((rawWave + 1.0) * 0.5).toFloat()
+            val pulse = twinkle * twinkle
+            val px = f.xFrac * w
+            val py = f.yFrac * h
+            val haloR = f.radius * (1.8f + 1.8f * pulse)
 
-            if (p.isWhite) {
-                sparkPaint.style = Paint.Style.FILL
-                sparkPaint.color = Color.argb(alpha, 255, 255, 255)
+            val haloAlpha = (24 + (135 * pulse)).roundToInt().coerceIn(0, 255)
+            haloPaint.shader = RadialGradient(
+                px, py, haloR.coerceAtLeast(4f),
+                intArrayOf(
+                    Color.argb(haloAlpha, 255, 255, 255),
+                    Color.argb((haloAlpha * 0.35f).roundToInt(), 220, 240, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(px, py, haloR, haloPaint)
+
+            val coreAlpha = (70 + (185 * twinkle)).roundToInt().coerceIn(0, 255)
+            corePaint.color = if (f.isBrightCore) {
+                Color.argb(coreAlpha, 255, 255, 255)
             } else {
-                sparkPaint.style = Paint.Style.FILL
-                sparkPaint.color = Color.argb((alpha * 0.85f).roundToInt(), 12, 14, 18)
+                Color.argb((coreAlpha * 0.72f).roundToInt(), 215, 224, 236)
             }
-            canvas.drawCircle(px, py, r, sparkPaint)
+            canvas.drawCircle(px, py, f.radius * (0.42f + 0.38f * pulse), corePaint)
 
-            if (twinkle > 0.78f) {
-                val cross = r * 2.1f
-                sparkPaint.style = Paint.Style.STROKE
-                sparkPaint.strokeWidth = 1.2f
-                sparkPaint.color = if (p.isWhite) {
-                    Color.argb((alpha * 0.75f).roundToInt(), 255, 255, 255)
-                } else {
-                    Color.argb((alpha * 0.65f).roundToInt(), 0, 0, 0)
-                }
-                canvas.drawLine(px - cross, py, px + cross, py, sparkPaint)
-                canvas.drawLine(px, py - cross, px, py + cross, sparkPaint)
+            if (pulse > 0.62f) {
+                val flareLen = f.radius * (1.4f + 1.7f * pulse)
+                flarePaint.strokeWidth = 1.4f + 0.8f * pulse
+                flarePaint.color = Color.argb((coreAlpha * 0.85f).roundToInt(), 255, 255, 255)
+                canvas.drawLine(px - flareLen, py, px + flareLen, py, flarePaint)
+                canvas.drawLine(px, py - flareLen, px, py + flareLen, flarePaint)
             }
         }
 
@@ -281,8 +317,8 @@ class IosTorchCardView @JvmOverloads constructor(
         sheenPaint.shader = LinearGradient(
             0f, 0f, sheenOffsetX, h * 0.75f,
             intArrayOf(
-                Color.parseColor("#38FFFFFF"),
-                Color.parseColor("#10FFFFFF"),
+                Color.parseColor("#30FFFFFF"),
+                Color.parseColor("#0DFFFFFF"),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.35f, 0.75f),
@@ -431,10 +467,10 @@ class IosTorchCardView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        stopFireflyLoop()
         glowAnimator?.cancel()
         brightnessAnimator?.cancel()
         spreadAnimator?.cancel()
-        sparkleAnimator?.cancel()
         animate().cancel()
         super.onDetachedFromWindow()
     }
