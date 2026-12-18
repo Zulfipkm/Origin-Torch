@@ -10,14 +10,17 @@ class TorchTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        qsTile?.apply {
-            state = if (TorchController.isOn) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            updateTile()
-        }
+        syncTileState()
     }
 
     override fun onClick() {
         super.onClick()
+
+        if (!TorchController.isOn) {
+            TorchController.setTorch(this, true, TorchController.brightness)
+        }
+        syncTileState()
+
         val targetClass = if (OverlayPermissionHelper.canDrawOverlays(this)) {
             TorchCardActivity::class.java
         } else {
@@ -32,17 +35,29 @@ class TorchTileService : TileService() {
             )
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val pendingIntent = PendingIntent.getActivity(
-                this,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            startActivityAndCollapse(pendingIntent)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val pendingIntent = PendingIntent.getActivity(
+                    this,
+                    0,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                startActivityAndCollapse(pendingIntent)
+            } else {
+                @Suppress("DEPRECATION")
+                startActivityAndCollapse(intent)
+            }
+        } catch (_: Exception) {
+            startActivity(intent)
+        }
+    }
+
+    private fun syncTileState() {
+        qsTile?.apply {
+            state = if (TorchController.isOn) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            label = getString(R.string.app_name)
+            updateTile()
         }
     }
 }
