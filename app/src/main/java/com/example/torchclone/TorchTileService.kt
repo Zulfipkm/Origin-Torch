@@ -1,4 +1,4 @@
-package com.example.torchclone
+package com.origintorch.torch
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
