@@ -13,16 +13,22 @@ object TorchController {
     var spread: Float = 0.5f
         private set
 
+    fun syncExternalState(enabled: Boolean) {
+        isOn = enabled
+    }
+
     fun setTorch(context: Context, enable: Boolean, level: Float = brightness) {
         brightness = level.coerceIn(0.05f, 1f)
         isOn = enable
         applyCameraTorch(context)
+        TorchIslandService.syncState(context, isOn, brightness)
     }
 
     fun setBrightness(context: Context, value: Float) {
         brightness = value.coerceIn(0.05f, 1f)
         if (isOn) {
             applyCameraTorch(context)
+            TorchIslandService.syncState(context, true, brightness)
         }
     }
 
@@ -37,9 +43,8 @@ object TorchController {
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
         val cameraId = manager.cameraIdList.firstOrNull { id ->
             val chars = manager.getCameraCharacteristics(id)
-            val facing = chars.get(CameraCharacteristics.LENS_FACING)
-            val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            facing == CameraCharacteristics.LENS_FACING_BACK && hasFlash
+            chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         } ?: return
 
         try {
@@ -58,7 +63,6 @@ object TorchController {
             }
             manager.setTorchMode(cameraId, true)
         } catch (_: Exception) {
-            // Ignore hardware/permission errors on unsupported devices
         }
     }
 }
