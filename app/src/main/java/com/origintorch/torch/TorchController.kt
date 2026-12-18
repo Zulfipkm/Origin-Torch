@@ -13,8 +13,11 @@ object TorchController {
     var spread: Float = 0.5f
         private set
 
-    fun syncExternalState(enabled: Boolean) {
+    fun syncExternalState(context: Context, enabled: Boolean) {
         isOn = enabled
+        if (!enabled) {
+            TorchIslandService.syncState(context, false, brightness)
+        }
     }
 
     fun setTorch(context: Context, enable: Boolean, level: Float = brightness) {
@@ -41,11 +44,7 @@ object TorchController {
 
     private fun applyCameraTorch(context: Context) {
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
-        val cameraId = manager.cameraIdList.firstOrNull { id ->
-            val chars = manager.getCameraCharacteristics(id)
-            chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
-                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        } ?: return
+        val cameraId = findBackFlashCameraId(manager) ?: return
 
         try {
             if (!isOn) {
@@ -63,6 +62,18 @@ object TorchController {
             }
             manager.setTorchMode(cameraId, true)
         } catch (_: Exception) {
+        }
+    }
+
+    fun findBackFlashCameraId(manager: CameraManager): String? {
+        return try {
+            manager.cameraIdList.firstOrNull { id ->
+                val chars = manager.getCameraCharacteristics(id)
+                chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
+                    chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 }
