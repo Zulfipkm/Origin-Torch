@@ -18,7 +18,14 @@ class TorchTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val intent = Intent(this, TorchCardActivity::class.java).apply {
+
+        val targetClass = if (OverlayPermissionHelper.canDrawOverlays(this)) {
+            TorchCardActivity::class.java
+        } else {
+            MainActivity::class.java
+        }
+
+        val intent = Intent(this, targetClass).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
