@@ -2,15 +2,20 @@ package com.example.torchclone
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
-import androidx.dynamicanimation.animation.DynamicAnimation
-import androidx.dynamicanimation.animation.SpringAnimation
-import androidx.dynamicanimation.animation.SpringForce
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -68,24 +73,6 @@ class IosTorchCardView @JvmOverloads constructor(
     private var glowAnimator: ValueAnimator? = null
     private var brightnessAnimator: ValueAnimator? = null
     private var spreadAnimator: ValueAnimator? = null
-
-    private val scaleSpringX by lazy {
-        SpringAnimation(this, DynamicAnimation.SCALE_X).apply {
-            spring = SpringForce(1f).apply {
-                stiffness = SpringForce.STIFFNESS_MEDIUM
-                dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
-            }
-        }
-    }
-
-    private val scaleSpringY by lazy {
-        SpringAnimation(this, DynamicAnimation.SCALE_Y).apply {
-            spring = SpringForce(1f).apply {
-                stiffness = SpringForce.STIFFNESS_MEDIUM
-                dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
-            }
-        }
-    }
 
     private val glassFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -195,8 +182,15 @@ class IosTorchCardView @JvmOverloads constructor(
     }
 
     private fun springScaleTo(target: Float) {
-        scaleSpringX.animateToFinalPosition(target)
-        scaleSpringY.animateToFinalPosition(target)
+        animate()
+            .scaleX(target)
+            .scaleY(target)
+            .setDuration(if (target < 1f) 110L else 240L)
+            .setInterpolator(
+                if (target < 1f) DecelerateInterpolator(1.8f)
+                else OvershootInterpolator(1.25f)
+            )
+            .start()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -403,8 +397,7 @@ class IosTorchCardView @JvmOverloads constructor(
         glowAnimator?.cancel()
         brightnessAnimator?.cancel()
         spreadAnimator?.cancel()
-        scaleSpringX.cancel()
-        scaleSpringY.cancel()
+        animate().cancel()
         super.onDetachedFromWindow()
     }
 }
