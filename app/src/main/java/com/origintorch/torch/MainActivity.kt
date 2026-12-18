@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val developerText = TextView(this).apply {
-            text = "app developed by Sulfi Panamkavil"
+            text = "App Developed by Sulfi Panamkavil"
             textSize = 12f
             setTextColor(Color.parseColor("#B8FFFFFF"))
             setPadding(0, 0, 0, dp(14))
