@@ -1,4 +1,4 @@
-package com.example.torchclone
+package com.origintorch.torch
 
 import android.app.*
 import android.content.Intent
