@@ -18,11 +18,22 @@ class TorchIslandService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel(this)
+
         when (intent?.action) {
             ACTION_STOP -> {
+                if (TorchController.isOn) {
+                    TorchController.setTorch(this, false, TorchController.brightness)
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_CYCLE_BRIGHTNESS -> {
+                val steps = listOf(0.25f, 0.5f, 0.75f, 1.0f)
+                val currentIdx = steps.indexOfFirst { kotlin.math.abs(it - TorchController.brightness) < 0.12f }
+                val nextLevel = steps[(currentIdx + 1) % steps.size]
+                TorchController.setTorch(this, true, nextLevel)
+                return START_STICKY
             }
             else -> {
                 val enabled = intent?.getBooleanExtra(EXTRA_ENABLED, TorchController.isOn) ?: TorchController.isOn
@@ -43,6 +54,7 @@ class TorchIslandService : Service() {
         const val ISLAND_NOTIFY_ID = 4091
         const val ACTION_SYNC = "com.origintorch.torch.ACTION_SYNC_ISLAND"
         const val ACTION_STOP = "com.origintorch.torch.ACTION_STOP_ISLAND"
+        const val ACTION_CYCLE_BRIGHTNESS = "com.origintorch.torch.ACTION_CYCLE_BRIGHTNESS"
         const val EXTRA_ENABLED = "extra_enabled"
         const val EXTRA_LEVEL = "extra_level"
 
@@ -82,8 +94,21 @@ class TorchIslandService : Service() {
             }
         }
 
+        private fun servicePendingIntent(context: Context, requestCode: Int, action: String): PendingIntent {
+            val intent = Intent(context, TorchIslandService::class.java).apply {
+                this.action = action
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(context, requestCode, intent, flags)
+            } else {
+                PendingIntent.getService(context, requestCode, intent, flags)
+            }
+        }
+
         private fun buildNotification(context: Context, level: Float): Notification {
             val pct = (level * 100).toInt().coerceIn(0, 100)
+
             val openIntent = Intent(context, TorchCardActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -98,19 +123,31 @@ class TorchIslandService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val cyclePi = servicePendingIntent(context, 11, ACTION_CYCLE_BRIGHTNESS)
+            val offPi = servicePendingIntent(context, 12, ACTION_STOP)
+
             val extras = Bundle().apply {
                 putBoolean("notification.superx.island", true)
+                putBoolean("island.superx.forceShow", true)
+                putBoolean("island.superx.forceShowCard", true)
                 putString("notification.superx.capsule.content", "$pct%")
+                putString("notification.superx.baseInfos.title", "Origin Torch")
+                putString("notification.superx.baseInfos.content", "Brightness $pct%")
             }
 
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_flashlight)
-                .setContentTitle("Flashlight Active")
-                .setContentText("Brightness: $pct%")
+                .setContentTitle("Origin Torch")
+                .setContentText("Brightness $pct% • Tap for card")
                 .setContentIntent(openPi)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .addAction(R.drawable.ic_flashlight, "Card", openPi)
+                .addAction(0, "$pct% → Next", cyclePi)
+                .addAction(0, "Turn Off", offPi)
                 .addExtras(extras)
                 .build()
         }
