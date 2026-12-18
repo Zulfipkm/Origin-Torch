@@ -1,4 +1,4 @@
-Package com.origintorch.torch
+package com.origintorch.torch
 
 import android.app.*
 import android.content.BroadcastReceiver
