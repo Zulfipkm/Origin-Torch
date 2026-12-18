@@ -14,11 +14,13 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 class IosTorchCardView @JvmOverloads constructor(
     context: Context,
@@ -26,12 +28,22 @@ class IosTorchCardView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
+    private data class SparkParticle(
+        var xFrac: Float,
+        var yFrac: Float,
+        var vx: Float,
+        var vy: Float,
+        val radius: Float,
+        val phase: Float,
+        val speed: Float,
+        val isWhite: Boolean
+    )
+
     var isTorchOn: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
                 animateGlowTo(if (value) 1f else 0f)
-                pulseJelly(stretchX = 1.12f, stretchY = 0.89f)
             }
         }
 
@@ -69,19 +81,30 @@ class IosTorchCardView @JvmOverloads constructor(
     private var renderedBrightness = brightnessFraction
     private var renderedSpread = spreadFraction
     private var sheenShift = 0f
-
-    // Liquid jelly deformation state
-    private var jellyScaleX = 1f
-    private var jellyScaleY = 1f
-    private var jellyTilt = 0f
+    private var sparkleTime = 0f
 
     private var glowAnimator: ValueAnimator? = null
     private var brightnessAnimator: ValueAnimator? = null
     private var spreadAnimator: ValueAnimator? = null
-    private var jellyAnimator: ValueAnimator? = null
+    private var sparkleAnimator: ValueAnimator? = null
+
+    private val particles = List(28) { idx ->
+        val rng = Random(idx * 97 + 13)
+        SparkParticle(
+            xFrac = rng.nextFloat(),
+            yFrac = rng.nextFloat(),
+            vx = (rng.nextFloat() - 0.5f) * 0.0038f,
+            vy = -0.0018f - rng.nextFloat() * 0.0035f,
+            radius = 1.6f + rng.nextFloat() * 3.1f,
+            phase = rng.nextFloat() * 6.283f,
+            speed = 1.8f + rng.nextFloat() * 3.4f,
+            isWhite = idx % 2 == 0
+        )
+    }
 
     private val glassFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.6f
@@ -93,7 +116,6 @@ class IosTorchCardView @JvmOverloads constructor(
     }
     private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val arcTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#45FFFFFF")
         style = Paint.Style.STROKE
@@ -122,7 +144,6 @@ class IosTorchCardView @JvmOverloads constructor(
     private val innerRect = RectF()
     private val arcRect = RectF()
     private val partRect = RectF()
-    private val pillRect = RectF()
     private val beamPath = Path()
     private val clipPath = Path()
 
@@ -130,39 +151,24 @@ class IosTorchCardView @JvmOverloads constructor(
     private var downY = 0f
     private var isDragging = false
 
-    private fun pulseJelly(stretchX: Float, stretchY: Float, tilt: Float = 0f) {
-        jellyAnimator?.cancel()
-        val startX = jellyScaleX
-        val startY = jellyScaleY
-        val startTilt = jellyTilt
-        jellyAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 420L
-            interpolator = OvershootInterpolator(1.55f)
+    private fun startSparkleLoop() {
+        if (sparkleAnimator?.isRunning == true) return
+        sparkleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1000L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
             addUpdateListener {
-                val t = it.animatedValue as Float
-                val peak = if (t < 0.25f) t / 0.25f else 1f - ((t - 0.25f) / 0.75f)
-                jellyScaleX = startX + (stretchX - startX) * peak
-                jellyScaleY = startY + (stretchY - startY) * peak
-                jellyTilt = startTilt + (tilt - startTilt) * (1f - t)
-                invalidate()
-            }
-            start()
-        }
-    }
-
-    private fun relaxJelly() {
-        jellyAnimator?.cancel()
-        val startX = jellyScaleX
-        val startY = jellyScaleY
-        val startTilt = jellyTilt
-        jellyAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 360L
-            interpolator = OvershootInterpolator(1.35f)
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                jellyScaleX = startX + (1f - startX) * t
-                jellyScaleY = startY + (1f - startY) * t
-                jellyTilt = startTilt * (1f - t)
+                sparkleTime += 0.065f
+                for (p in particles) {
+                    p.xFrac += p.vx
+                    p.yFrac += p.vy
+                    if (p.yFrac < -0.05f) {
+                        p.yFrac = 1.05f
+                        p.xFrac = ((p.xFrac + 0.37f) % 1f).coerceIn(0f, 1f)
+                    }
+                    if (p.xFrac < -0.05f) p.xFrac = 1.05f
+                    if (p.xFrac > 1.05f) p.xFrac = -0.05f
+                }
                 invalidate()
             }
             start()
@@ -208,19 +214,17 @@ class IosTorchCardView @JvmOverloads constructor(
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startSparkleLoop()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         val cx = w / 2f
-        val cy = h / 2f
         val cornerRadius = w * 0.22f
-
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.skew(jellyTilt, 0f)
-        canvas.scale(jellyScaleX, jellyScaleY)
-        canvas.translate(-cx, -cy)
 
         cardRect.set(2f, 2f, w - 2f, h - 2f)
         innerRect.set(4.5f, 4.5f, w - 4.5f, h - 4.5f)
@@ -234,21 +238,51 @@ class IosTorchCardView @JvmOverloads constructor(
         glassFillPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.parseColor("#5CFFFFFF"),
-                Color.parseColor("#2B1C2838"),
-                Color.parseColor("#3E0B0F17")
+                Color.parseColor("#54FFFFFF"),
+                Color.parseColor("#24192230"),
+                Color.parseColor("#380A0D14")
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(cardRect, glassFillPaint)
 
+        for (p in particles) {
+            val twinkle = ((sin((sparkleTime * p.speed + p.phase).toDouble()) + 1.0) * 0.5).toFloat()
+            val alpha = (25 + (215 * twinkle)).roundToInt().coerceIn(0, 255)
+            val px = p.xFrac * w
+            val py = p.yFrac * h
+            val r = p.radius * (0.65f + 0.65f * twinkle)
+
+            if (p.isWhite) {
+                sparkPaint.style = Paint.Style.FILL
+                sparkPaint.color = Color.argb(alpha, 255, 255, 255)
+            } else {
+                sparkPaint.style = Paint.Style.FILL
+                sparkPaint.color = Color.argb((alpha * 0.85f).roundToInt(), 12, 14, 18)
+            }
+            canvas.drawCircle(px, py, r, sparkPaint)
+
+            if (twinkle > 0.78f) {
+                val cross = r * 2.1f
+                sparkPaint.style = Paint.Style.STROKE
+                sparkPaint.strokeWidth = 1.2f
+                sparkPaint.color = if (p.isWhite) {
+                    Color.argb((alpha * 0.75f).roundToInt(), 255, 255, 255)
+                } else {
+                    Color.argb((alpha * 0.65f).roundToInt(), 0, 0, 0)
+                }
+                canvas.drawLine(px - cross, py, px + cross, py, sparkPaint)
+                canvas.drawLine(px, py - cross, px, py + cross, sparkPaint)
+            }
+        }
+
         val sheenOffsetX = w * 0.85f + sheenShift * w * 0.24f
         sheenPaint.shader = LinearGradient(
             0f, 0f, sheenOffsetX, h * 0.75f,
             intArrayOf(
-                Color.parseColor("#44FFFFFF"),
-                Color.parseColor("#14FFFFFF"),
+                Color.parseColor("#38FFFFFF"),
+                Color.parseColor("#10FFFFFF"),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.35f, 0.75f),
@@ -318,15 +352,6 @@ class IosTorchCardView @JvmOverloads constructor(
         partRect.set(cx - handleHalfW, handleTop, cx + handleHalfW, handleBottom)
         canvas.drawRoundRect(partRect, 14f, 14f, torchPaint)
 
-        // Jelly indicator pill (like OriginOS tab/island pill)
-        val pillWidth = w * (0.24f + 0.14f * effectiveGlow)
-        val pillHeight = h * 0.032f
-        val pillLeft = cx - pillWidth / 2f
-        val pillTop = h * 0.90f
-        pillRect.set(pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight)
-        pillPaint.color = if (isTorchOn) Color.parseColor("#CCFFFFFF") else Color.parseColor("#55FFFFFF")
-        canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, pillPaint)
-
         canvas.restore()
 
         rimPaint.shader = LinearGradient(
@@ -342,8 +367,6 @@ class IosTorchCardView @JvmOverloads constructor(
         )
         canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, rimPaint)
         canvas.drawRoundRect(innerRect, cornerRadius - 2.5f, cornerRadius - 2.5f, innerRimPaint)
-
-        canvas.restore()
     }
 
     private fun drawSunIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, glow: Float) {
@@ -370,10 +393,6 @@ class IosTorchCardView @JvmOverloads constructor(
                 downY = event.y
                 isDragging = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                jellyScaleX = 0.92f
-                jellyScaleY = 1.07f
-                jellyTilt = 0f
-                invalidate()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -387,17 +406,11 @@ class IosTorchCardView @JvmOverloads constructor(
                         val delta = dy / (height * 0.55f)
                         brightnessFraction = (brightnessFraction + delta).coerceIn(0f, 1f)
                         isTorchOn = brightnessFraction > 0.02f
-                        jellyScaleY = (1f + (delta * 1.4f)).coerceIn(0.88f, 1.14f)
-                        jellyScaleX = (1f / jellyScaleY).coerceIn(0.88f, 1.14f)
-                        jellyTilt = 0f
                         onBrightnessChanged?.invoke(brightnessFraction)
                     } else {
                         val delta = dx / (width * 0.7f)
                         spreadFraction = (spreadFraction + delta).coerceIn(0f, 1f)
                         sheenShift = (spreadFraction - 0.5f) * 2f
-                        jellyTilt = (-delta * 0.22f).coerceIn(-0.12f, 0.12f)
-                        jellyScaleX = 1.05f
-                        jellyScaleY = 0.95f
                         onSpreadChanged?.invoke(spreadFraction)
                     }
                     downX = event.x
@@ -407,7 +420,6 @@ class IosTorchCardView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                relaxJelly()
                 if (!isDragging) {
                     performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     onTogglePower?.invoke()
@@ -422,7 +434,7 @@ class IosTorchCardView @JvmOverloads constructor(
         glowAnimator?.cancel()
         brightnessAnimator?.cancel()
         spreadAnimator?.cancel()
-        jellyAnimator?.cancel()
+        sparkleAnimator?.cancel()
         animate().cancel()
         super.onDetachedFromWindow()
     }
