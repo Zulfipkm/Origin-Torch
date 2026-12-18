@@ -1,5 +1,7 @@
 package com.origintorch.torch
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ValueAnimator
 import android.content.Context
@@ -52,15 +54,15 @@ class TorchCardActivity : AppCompatActivity() {
 
         setFinishOnTouchOutside(false)
 
-        val dp = resources.displayMetrics.density
-        fun dp(v: Float): Float = v * dp
+        val density = resources.displayMetrics.density
+        fun dp(v: Float): Float = v * density
 
         rootLayout = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#00000000"))
+            setBackgroundColor(Color.argb(0, 12, 18, 30))
             setOnClickListener { closeWithDropAnimation() }
         }
 
@@ -102,16 +104,13 @@ class TorchCardActivity : AppCompatActivity() {
         setContentView(rootLayout)
 
         rootLayout.setOnApplyWindowInsetsListener { v, insets ->
-            val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                insets.displayCutout
-            } else {
-                null
-            }
-            val rects = cutout?.boundingRects
-            if (!rects.isNullOrEmpty()) {
-                val r = rects.first()
-                cutoutCenterX = r.exactCenterX()
-                cutoutCenterY = r.exactCenterY()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val rects = insets.displayCutout?.boundingRects
+                if (!rects.isNullOrEmpty()) {
+                    val firstRect = rects.first()
+                    cutoutCenterX = firstRect.exactCenterX()
+                    cutoutCenterY = firstRect.exactCenterY()
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 v.onApplyWindowInsets(insets)
@@ -131,25 +130,25 @@ class TorchCardActivity : AppCompatActivity() {
     }
 
     private fun resolveOriginPoint(): Pair<Float, Float> {
-        val w = rootLayout.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val fallbackY = 28f * resources.displayMetrics.density
-        val x = cutoutCenterX ?: (w / 2f)
-        val y = cutoutCenterY ?: fallbackY
+        val density = resources.displayMetrics.density
+        val width = rootLayout.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val x = cutoutCenterX ?: (width / 2f)
+        val y = cutoutCenterY ?: (28f * density)
         return x to y
     }
 
     private fun playWaterDropOpenAnimation() {
         val (startX, startY) = resolveOriginPoint()
-        val dp = resources.displayMetrics.density
-        val cardSize = cardView.width.toFloat().takeIf { it > 0f } ?: (240f * dp)
+        val density = resources.displayMetrics.density
+        val cardSize = cardView.width.toFloat().takeIf { it > 0f } ?: (240f * density)
         val targetX = rootLayout.width / 2f
-        val targetY = 88f * dp + cardSize * 0.5f
+        val targetY = 88f * density + cardSize * 0.5f
 
         val backdropAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 240L
             addUpdateListener {
-                val a = ((it.animatedValue as Float) * 0x44).toInt().coerceIn(0, 0x44)
-                rootLayout.setBackgroundColor(Color.argb(a, 0, 0, 0))
+                val alpha = ((it.animatedValue as Float) * 0x48).toInt().coerceIn(0, 0x48)
+                rootLayout.setBackgroundColor(Color.argb(alpha, 12, 18, 30))
             }
         }
 
@@ -158,12 +157,12 @@ class TorchCardActivity : AppCompatActivity() {
             interpolator = AccelerateInterpolator(1.65f)
             addUpdateListener {
                 val t = it.animatedValue as Float
-                val dropY = startY + (targetY - startY - cardSize * 0.32f) * t
                 val dropX = startX + (targetX - startX) * t
+                val dropY = startY + (targetY - startY - cardSize * 0.32f) * t
                 dropOverlay.setDropState(
                     x = dropX,
                     y = dropY,
-                    radius = (9f + 12f * t) * dp / 2.6f,
+                    radius = (9f + 12f * t) * density / 2.6f,
                     stretch = 1f + 0.55f * t,
                     alpha = 1f
                 )
@@ -181,13 +180,13 @@ class TorchCardActivity : AppCompatActivity() {
                 cardView.scaleX = scale
                 cardView.scaleY = scale
                 cardView.alpha = (t * 1.4f).coerceIn(0f, 1f)
-                cardView.translationY = (1f - t) * (-26f * dp)
+                cardView.translationY = (1f - t) * (-26f * density)
 
                 val dropAlpha = (1f - t * 1.9f).coerceIn(0f, 1f)
                 dropOverlay.setDropState(
                     x = targetX,
                     y = targetY - cardSize * 0.35f,
-                    radius = (20f + 44f * t) * dp / 2.6f,
+                    radius = (20f + 44f * t) * density / 2.6f,
                     stretch = 1f,
                     alpha = dropAlpha
                 )
@@ -195,8 +194,8 @@ class TorchCardActivity : AppCompatActivity() {
         }
 
         AnimatorSet().apply {
-            playSequentially(fallAnim, expandAnim)
             playTogether(backdropAnim, fallAnim)
+            playSequentially(fallAnim, expandAnim)
             start()
         }
     }
@@ -204,11 +203,12 @@ class TorchCardActivity : AppCompatActivity() {
     private fun closeWithDropAnimation() {
         if (isClosing) return
         isClosing = true
+
         val (endX, endY) = resolveOriginPoint()
-        val dp = resources.displayMetrics.density
-        val cardSize = cardView.width.toFloat().takeIf { it > 0f } ?: (240f * dp)
+        val density = resources.displayMetrics.density
+        val cardSize = cardView.width.toFloat().takeIf { it > 0f } ?: (240f * density)
         val startX = rootLayout.width / 2f
-        val startY = 88f * dp + cardSize * 0.5f
+        val startY = 88f * density + cardSize * 0.5f
 
         val anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 190L
@@ -221,12 +221,12 @@ class TorchCardActivity : AppCompatActivity() {
                 cardView.translationX = (endX - startX) * t * 0.3f
                 cardView.translationY = (endY - startY) * (-0.35f) * t
 
-                val a = ((1f - t) * 0x44).toInt().coerceIn(0, 0x44)
-                rootLayout.setBackgroundColor(Color.argb(a, 0, 0, 0))
+                val alpha = ((1f - t) * 0x48).toInt().coerceIn(0, 0x48)
+                rootLayout.setBackgroundColor(Color.argb(alpha, 12, 18, 30))
             }
         }
-        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: android.animation.Animator) {
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
                 finish()
                 @Suppress("DEPRECATION")
                 overridePendingTransition(0, 0)
