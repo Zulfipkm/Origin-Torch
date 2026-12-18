@@ -57,7 +57,7 @@ class TorchTileService : TileService() {
     private fun showSystemUiTorchDialog() {
         activeDialog?.dismiss()
 
-    val density = resources.displayMetrics.density
+        val density = resources.displayMetrics.density
         val cardWidthPx = (250 * density).roundToInt()
         val cardHeightPx = (300 * density).roundToInt()
         val topMarginPx = (28 * density).roundToInt()
@@ -122,7 +122,7 @@ class TorchTileService : TileService() {
         runCatching {
             showDialog(dialog)
         }.onFailure {
-            val intent = Intent(this, MainActivity::class.java)
+            val intent = Intent(this, TorchCardActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivityAndCollapse(intent)
         }
