@@ -38,15 +38,16 @@ class IosTorchCardView @JvmOverloads constructor(
     var onBrightnessChanged: ((Float) -> Unit)? = null
     var onSpreadChanged: ((Float) -> Unit)? = null
 
+    // Glassy translucent card fill (~40% dark tint)
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#E60B0B0E")
+        color = Color.parseColor("#660B0B0E")
         style = Paint.Style.FILL
     }
 
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#28FFFFFF")
+        color = Color.parseColor("#44FFFFFF")
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f
+        strokeWidth = 2f
     }
 
     private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -58,16 +59,16 @@ class IosTorchCardView @JvmOverloads constructor(
     }
 
     private val arcTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#4DFFFFFF")
+        color = Color.parseColor("#40FFFFFF")
         style = Paint.Style.STROKE
-        strokeWidth = 3f
+        strokeWidth = 2.6f
         strokeCap = Paint.Cap.ROUND
     }
 
     private val arcActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = Color.parseColor("#E6FFFFFF")
         style = Paint.Style.STROKE
-        strokeWidth = 4.5f
+        strokeWidth = 4f
         strokeCap = Paint.Cap.ROUND
     }
 
@@ -76,14 +77,14 @@ class IosTorchCardView @JvmOverloads constructor(
     }
 
     private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = Color.parseColor("#E6FFFFFF")
         style = Paint.Style.FILL
     }
 
     private val sunRayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = Color.parseColor("#E6FFFFFF")
         style = Paint.Style.STROKE
-        strokeWidth = 2.2f
+        strokeWidth = 2f
         strokeCap = Paint.Cap.ROUND
     }
 
@@ -101,15 +102,14 @@ class IosTorchCardView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         val cx = w / 2f
-        val cornerRadius = w * 0.16f
+        val cornerRadius = w * 0.18f
 
         cardRect.set(2f, 2f, w - 2f, h - 2f)
         canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, bgPaint)
-        canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, rimPaint)
 
         // Subtle atmospheric glow wash behind the beam when ON
         if (isTorchOn && brightnessFraction > 0.01f) {
-            val washAlpha = (30 + (60 * brightnessFraction)).roundToInt().coerceIn(0, 255)
+            val washAlpha = (22 + (46 * brightnessFraction)).roundToInt().coerceIn(0, 255)
             washPaint.shader = RadialGradient(
                 cx, h * 0.42f, w * 0.65f,
                 Color.argb(washAlpha, 255, 255, 255),
@@ -118,6 +118,9 @@ class IosTorchCardView @JvmOverloads constructor(
             )
             canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, washPaint)
         }
+
+        // Glass border drawn after wash so the edge stays crisp
+        canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, rimPaint)
 
         // Conical white light beam shooting upward
         val headTopY = h * 0.64f
@@ -133,7 +136,7 @@ class IosTorchCardView @JvmOverloads constructor(
             beamPath.lineTo(cx + baseHalfW, headTopY)
             beamPath.close()
 
-            val coreAlpha = (80 + (175 * brightnessFraction)).roundToInt().coerceIn(0, 255)
+            val coreAlpha = (65 + (155 * brightnessFraction)).roundToInt().coerceIn(0, 255)
             beamPaint.shader = LinearGradient(
                 cx, headTopY, cx, beamTopY,
                 Color.argb(coreAlpha, 255, 255, 255),
@@ -167,7 +170,7 @@ class IosTorchCardView @JvmOverloads constructor(
         drawSunIcon(canvas, w * 0.87f, h * 0.36f, w * 0.022f)
 
         // Flashlight icon centered at the bottom
-        torchPaint.color = if (isTorchOn) Color.WHITE else Color.parseColor("#9A9EA8")
+        torchPaint.color = if (isTorchOn) Color.parseColor("#F2FFFFFF") else Color.parseColor("#999EA8")
 
         // Torch head
         val headHalfW = w * 0.095f
@@ -184,8 +187,8 @@ class IosTorchCardView @JvmOverloads constructor(
     }
 
     private fun drawSunIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        sunPaint.alpha = if (isTorchOn) 255 else 150
-        sunRayPaint.alpha = if (isTorchOn) 255 else 150
+        sunPaint.alpha = if (isTorchOn) 240 else 140
+        sunRayPaint.alpha = if (isTorchOn) 240 else 140
         canvas.drawCircle(cx, cy, r, sunPaint)
         val innerR = r * 1.55f
         val outerR = r * 2.3f
