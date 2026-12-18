@@ -1,4 +1,4 @@
-package com.origintorch.torch
+package com.example.torchclone
 
 import android.animation.ValueAnimator
 import android.content.Context
@@ -39,11 +39,7 @@ class IosTorchCardView @JvmOverloads constructor(
                 renderedBrightness = clamped
                 invalidate()
             } else {
-                animateProperty(
-                    start = renderedBrightness,
-                    end = clamped,
-                    duration = 160L
-                ) { renderedBrightness = it }
+                animateBrightnessTo(clamped)
             }
         }
 
@@ -56,11 +52,7 @@ class IosTorchCardView @JvmOverloads constructor(
                 renderedSpread = clamped
                 invalidate()
             } else {
-                animateProperty(
-                    start = renderedSpread,
-                    end = clamped,
-                    duration = 180L
-                ) { renderedSpread = it }
+                animateSpreadTo(clamped)
             }
         }
 
@@ -80,7 +72,7 @@ class IosTorchCardView @JvmOverloads constructor(
     private val scaleSpringX by lazy {
         SpringAnimation(this, DynamicAnimation.SCALE_X).apply {
             spring = SpringForce(1f).apply {
-                stiffness = SpringForce.STIFFNESS_MEDIUM_LOW
+                stiffness = SpringForce.STIFFNESS_MEDIUM
                 dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
             }
         }
@@ -89,7 +81,7 @@ class IosTorchCardView @JvmOverloads constructor(
     private val scaleSpringY by lazy {
         SpringAnimation(this, DynamicAnimation.SCALE_Y).apply {
             spring = SpringForce(1f).apply {
-                stiffness = SpringForce.STIFFNESS_MEDIUM_LOW
+                stiffness = SpringForce.STIFFNESS_MEDIUM
                 dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
             }
         }
@@ -176,28 +168,31 @@ class IosTorchCardView @JvmOverloads constructor(
         }
     }
 
-    private fun animateProperty(
-        start: Float,
-        end: Float,
-        duration: Long,
-        onUpdate: (Float) -> Unit
-    ) {
-        val animator = if (onUpdate === ::setBrightnessAnim) brightnessAnimator else spreadAnimator
-        animator?.cancel()
-        val next = ValueAnimator.ofFloat(start, end).apply {
-            this.duration = duration
+    private fun animateBrightnessTo(target: Float) {
+        brightnessAnimator?.cancel()
+        brightnessAnimator = ValueAnimator.ofFloat(renderedBrightness, target).apply {
+            duration = 160L
             interpolator = OvershootInterpolator(0.55f)
             addUpdateListener {
-                onUpdate(it.animatedValue as Float)
+                renderedBrightness = it.animatedValue as Float
                 invalidate()
             }
             start()
         }
-        if (onUpdate === ::setBrightnessAnim) brightnessAnimator = next else spreadAnimator = next
     }
 
-    private fun setBrightnessAnim(v: Float) { renderedBrightness = v }
-    private fun setSpreadAnim(v: Float) { renderedSpread = v }
+    private fun animateSpreadTo(target: Float) {
+        spreadAnimator?.cancel()
+        spreadAnimator = ValueAnimator.ofFloat(renderedSpread, target).apply {
+            duration = 180L
+            interpolator = OvershootInterpolator(0.55f)
+            addUpdateListener {
+                renderedSpread = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
 
     private fun springScaleTo(target: Float) {
         scaleSpringX.animateToFinalPosition(target)
