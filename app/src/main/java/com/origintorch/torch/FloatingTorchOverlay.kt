@@ -36,6 +36,7 @@ object FloatingTorchOverlay {
                 TorchController.setTorch(ctx, next, brightnessFraction)
             }
             onBrightnessChanged = { value ->
+                isTorchOn = value > 0.02f
                 TorchController.setBrightness(ctx, value)
             }
             onSpreadChanged = { value ->
