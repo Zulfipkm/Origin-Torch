@@ -2,6 +2,7 @@ package com.origintorch.torch
 
 import android.animation.AnimatorSet
 import android.animation.ValueAnimator
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -14,7 +15,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -151,7 +151,6 @@ class TorchCardActivity : AppCompatActivity() {
             }
         }
 
-        // Phase 1: Water drop detaches from selfie camera & falls with slight stretch
         val fallAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 230L
             interpolator = AccelerateInterpolator(1.65f)
@@ -169,7 +168,6 @@ class TorchCardActivity : AppCompatActivity() {
             }
         }
 
-        // Phase 2: Drop merges into the Torch Card with liquid spring expansion
         val expandAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 420L
             interpolator = OvershootInterpolator(1.18f)
