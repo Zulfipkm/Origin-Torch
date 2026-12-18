@@ -14,7 +14,6 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import kotlin.math.abs
 import kotlin.math.cos
@@ -32,6 +31,7 @@ class IosTorchCardView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 animateGlowTo(if (value) 1f else 0f)
+                pulseJelly(stretchX = 1.12f, stretchY = 0.89f)
             }
         }
 
@@ -70,9 +70,15 @@ class IosTorchCardView @JvmOverloads constructor(
     private var renderedSpread = spreadFraction
     private var sheenShift = 0f
 
+    // Liquid jelly deformation state
+    private var jellyScaleX = 1f
+    private var jellyScaleY = 1f
+    private var jellyTilt = 0f
+
     private var glowAnimator: ValueAnimator? = null
     private var brightnessAnimator: ValueAnimator? = null
     private var spreadAnimator: ValueAnimator? = null
+    private var jellyAnimator: ValueAnimator? = null
 
     private val glassFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -83,10 +89,11 @@ class IosTorchCardView @JvmOverloads constructor(
     private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f
-        color = Color.parseColor("#26FFFFFF")
+        color = Color.parseColor("#33FFFFFF")
     }
     private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val arcTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#45FFFFFF")
         style = Paint.Style.STROKE
@@ -115,12 +122,52 @@ class IosTorchCardView @JvmOverloads constructor(
     private val innerRect = RectF()
     private val arcRect = RectF()
     private val partRect = RectF()
+    private val pillRect = RectF()
     private val beamPath = Path()
     private val clipPath = Path()
 
     private var downX = 0f
     private var downY = 0f
     private var isDragging = false
+
+    private fun pulseJelly(stretchX: Float, stretchY: Float, tilt: Float = 0f) {
+        jellyAnimator?.cancel()
+        val startX = jellyScaleX
+        val startY = jellyScaleY
+        val startTilt = jellyTilt
+        jellyAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 420L
+            interpolator = OvershootInterpolator(1.55f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                val peak = if (t < 0.25f) t / 0.25f else 1f - ((t - 0.25f) / 0.75f)
+                jellyScaleX = startX + (stretchX - startX) * peak
+                jellyScaleY = startY + (stretchY - startY) * peak
+                jellyTilt = startTilt + (tilt - startTilt) * (1f - t)
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun relaxJelly() {
+        jellyAnimator?.cancel()
+        val startX = jellyScaleX
+        val startY = jellyScaleY
+        val startTilt = jellyTilt
+        jellyAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 360L
+            interpolator = OvershootInterpolator(1.35f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                jellyScaleX = startX + (1f - startX) * t
+                jellyScaleY = startY + (1f - startY) * t
+                jellyTilt = startTilt * (1f - t)
+                invalidate()
+            }
+            start()
+        }
+    }
 
     private fun animateGlowTo(target: Float) {
         glowAnimator?.cancel()
@@ -161,24 +208,19 @@ class IosTorchCardView @JvmOverloads constructor(
         }
     }
 
-    private fun springScaleTo(target: Float) {
-        animate()
-            .scaleX(target)
-            .scaleY(target)
-            .setDuration(if (target < 1f) 110L else 240L)
-            .setInterpolator(
-                if (target < 1f) DecelerateInterpolator(1.8f)
-                else OvershootInterpolator(1.25f)
-            )
-            .start()
-    }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         val cx = w / 2f
+        val cy = h / 2f
         val cornerRadius = w * 0.22f
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.skew(jellyTilt, 0f)
+        canvas.scale(jellyScaleX, jellyScaleY)
+        canvas.translate(-cx, -cy)
 
         cardRect.set(2f, 2f, w - 2f, h - 2f)
         innerRect.set(4.5f, 4.5f, w - 4.5f, h - 4.5f)
@@ -192,21 +234,21 @@ class IosTorchCardView @JvmOverloads constructor(
         glassFillPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.parseColor("#52FFFFFF"),
-                Color.parseColor("#2E181A22"),
-                Color.parseColor("#420C0D12")
+                Color.parseColor("#5CFFFFFF"),
+                Color.parseColor("#2B1C2838"),
+                Color.parseColor("#3E0B0F17")
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(cardRect, glassFillPaint)
 
-        val sheenOffsetX = w * 0.85f + sheenShift * w * 0.22f
+        val sheenOffsetX = w * 0.85f + sheenShift * w * 0.24f
         sheenPaint.shader = LinearGradient(
             0f, 0f, sheenOffsetX, h * 0.75f,
             intArrayOf(
-                Color.parseColor("#3CFFFFFF"),
-                Color.parseColor("#10FFFFFF"),
+                Color.parseColor("#44FFFFFF"),
+                Color.parseColor("#14FFFFFF"),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.35f, 0.75f),
@@ -216,9 +258,9 @@ class IosTorchCardView @JvmOverloads constructor(
 
         val effectiveGlow = (glowProgress * renderedBrightness).coerceIn(0f, 1f)
         if (effectiveGlow > 0.01f) {
-            val washAlpha = (24 + (66 * effectiveGlow)).roundToInt().coerceIn(0, 255)
+            val washAlpha = (28 + (74 * effectiveGlow)).roundToInt().coerceIn(0, 255)
             washPaint.shader = RadialGradient(
-                cx, h * 0.44f, w * (0.62f + 0.14f * renderedSpread),
+                cx, h * 0.42f, w * (0.64f + 0.16f * renderedSpread),
                 Color.argb(washAlpha, 255, 255, 255),
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP
@@ -226,8 +268,8 @@ class IosTorchCardView @JvmOverloads constructor(
             canvas.drawRect(cardRect, washPaint)
         }
 
-        val headTopY = h * 0.64f
-        val beamTopY = h * 0.24f
+        val headTopY = h * 0.62f
+        val beamTopY = h * 0.22f
         val baseHalfW = w * 0.095f
         val topHalfW = w * (0.14f + 0.30f * renderedSpread)
 
@@ -250,7 +292,7 @@ class IosTorchCardView @JvmOverloads constructor(
         }
 
         val arcRadius = w * 0.58f
-        val arcCenterY = h * 0.26f + arcRadius
+        val arcCenterY = h * 0.25f + arcRadius
         arcRect.set(cx - arcRadius, arcCenterY - arcRadius, cx + arcRadius, arcCenterY + arcRadius)
         val startAngle = 228f
         val sweepAngle = 84f
@@ -262,9 +304,9 @@ class IosTorchCardView @JvmOverloads constructor(
             canvas.drawArc(arcRect, activeStart, activeSweep, false, arcActivePaint)
         }
 
-        drawSunIcon(canvas, w * 0.86f, h * 0.36f, w * 0.022f, effectiveGlow)
+        drawSunIcon(canvas, w * 0.86f, h * 0.35f, w * 0.022f, effectiveGlow)
 
-        torchPaint.color = if (isTorchOn) Color.parseColor("#FAFFFFFF") else Color.parseColor("#B0FFFFFF")
+        torchPaint.color = if (isTorchOn) Color.parseColor("#FAFFFFFF") else Color.parseColor("#B8FFFFFF")
         val headHalfW = w * 0.095f
         val headH = h * 0.055f
         partRect.set(cx - headHalfW, headTopY, cx + headHalfW, headTopY + headH)
@@ -272,25 +314,36 @@ class IosTorchCardView @JvmOverloads constructor(
 
         val handleHalfW = w * 0.052f
         val handleTop = headTopY + headH + h * 0.015f
-        val handleBottom = h * 0.86f
+        val handleBottom = h * 0.83f
         partRect.set(cx - handleHalfW, handleTop, cx + handleHalfW, handleBottom)
         canvas.drawRoundRect(partRect, 14f, 14f, torchPaint)
+
+        // Jelly indicator pill (like OriginOS tab/island pill)
+        val pillWidth = w * (0.24f + 0.14f * effectiveGlow)
+        val pillHeight = h * 0.032f
+        val pillLeft = cx - pillWidth / 2f
+        val pillTop = h * 0.90f
+        pillRect.set(pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight)
+        pillPaint.color = if (isTorchOn) Color.parseColor("#CCFFFFFF") else Color.parseColor("#55FFFFFF")
+        canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, pillPaint)
 
         canvas.restore()
 
         rimPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.parseColor("#CCFFFFFF"),
-                Color.parseColor("#2EFFFFFF"),
-                Color.parseColor("#18FFFFFF"),
-                Color.parseColor("#88FFFFFF")
+                Color.parseColor("#D8FFFFFF"),
+                Color.parseColor("#38FFFFFF"),
+                Color.parseColor("#1CFFFFFF"),
+                Color.parseColor("#99FFFFFF")
             ),
             floatArrayOf(0f, 0.30f, 0.70f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, rimPaint)
         canvas.drawRoundRect(innerRect, cornerRadius - 2.5f, cornerRadius - 2.5f, innerRimPaint)
+
+        canvas.restore()
     }
 
     private fun drawSunIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, glow: Float) {
@@ -317,7 +370,10 @@ class IosTorchCardView @JvmOverloads constructor(
                 downY = event.y
                 isDragging = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                springScaleTo(0.95f)
+                jellyScaleX = 0.92f
+                jellyScaleY = 1.07f
+                jellyTilt = 0f
+                invalidate()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -331,20 +387,27 @@ class IosTorchCardView @JvmOverloads constructor(
                         val delta = dy / (height * 0.55f)
                         brightnessFraction = (brightnessFraction + delta).coerceIn(0f, 1f)
                         isTorchOn = brightnessFraction > 0.02f
+                        jellyScaleY = (1f + (delta * 1.4f)).coerceIn(0.88f, 1.14f)
+                        jellyScaleX = (1f / jellyScaleY).coerceIn(0.88f, 1.14f)
+                        jellyTilt = 0f
                         onBrightnessChanged?.invoke(brightnessFraction)
                     } else {
                         val delta = dx / (width * 0.7f)
                         spreadFraction = (spreadFraction + delta).coerceIn(0f, 1f)
                         sheenShift = (spreadFraction - 0.5f) * 2f
+                        jellyTilt = (-delta * 0.22f).coerceIn(-0.12f, 0.12f)
+                        jellyScaleX = 1.05f
+                        jellyScaleY = 0.95f
                         onSpreadChanged?.invoke(spreadFraction)
                     }
                     downX = event.x
                     downY = event.y
+                    invalidate()
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                springScaleTo(1f)
+                relaxJelly()
                 if (!isDragging) {
                     performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     onTogglePower?.invoke()
@@ -359,6 +422,7 @@ class IosTorchCardView @JvmOverloads constructor(
         glowAnimator?.cancel()
         brightnessAnimator?.cancel()
         spreadAnimator?.cancel()
+        jellyAnimator?.cancel()
         animate().cancel()
         super.onDetachedFromWindow()
     }
