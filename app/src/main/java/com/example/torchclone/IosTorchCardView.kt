@@ -6,7 +6,9 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class IosTorchCardView @JvmOverloads constructor(
     context: Context,
@@ -20,7 +22,7 @@ class IosTorchCardView @JvmOverloads constructor(
             invalidate()
         }
 
-    var brightnessFraction: Float = 0.5f
+    var brightnessFraction: Float = 0.7f
         set(value) {
             field = value.coerceIn(0f, 1f)
             invalidate()
@@ -37,37 +39,57 @@ class IosTorchCardView @JvmOverloads constructor(
     var onSpreadChanged: ((Float) -> Unit)? = null
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#141418")
+        color = Color.parseColor("#E60B0B0E")
         style = Paint.Style.FILL
     }
 
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#28FFFFFF")
         style = Paint.Style.STROKE
-        strokeWidth = 3f
+        strokeWidth = 2.5f
+    }
+
+    private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
 
     private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
 
-    private val torchBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val arcTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#4DFFFFFF")
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private val arcActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 4.5f
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private val torchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
 
-    private val sliderTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#24262E")
+    private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
         style = Paint.Style.FILL
     }
 
-    private val sliderFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF9F0A")
-        style = Paint.Style.FILL
+    private val sunRayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f
+        strokeCap = Paint.Cap.ROUND
     }
 
-    private val rect = RectF()
-    private val trackRect = RectF()
-    private val fillRect = RectF()
+    private val cardRect = RectF()
+    private val arcRect = RectF()
+    private val partRect = RectF()
     private val beamPath = Path()
 
     private var downX = 0f
@@ -78,67 +100,102 @@ class IosTorchCardView @JvmOverloads constructor(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        val radius = 56f
+        val cx = w / 2f
+        val cornerRadius = w * 0.16f
 
-        rect.set(2f, 2f, w - 2f, h - 2f)
-        canvas.drawRoundRect(rect, radius, radius, bgPaint)
-        canvas.drawRoundRect(rect, radius, radius, rimPaint)
+        cardRect.set(2f, 2f, w - 2f, h - 2f)
+        canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, bgPaint)
+        canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, rimPaint)
 
-        // Glowing beam cone when torch is ON
+        // Subtle atmospheric glow wash behind the beam when ON
         if (isTorchOn && brightnessFraction > 0.01f) {
-            val topY = h * 0.14f
-            val baseY = h * 0.44f
-            val spreadHalfW = w * (0.14f + 0.28f * spreadFraction)
-            val topHalfW = w * 0.09f
+            val washAlpha = (30 + (60 * brightnessFraction)).roundToInt().coerceIn(0, 255)
+            washPaint.shader = RadialGradient(
+                cx, h * 0.42f, w * 0.65f,
+                Color.argb(washAlpha, 255, 255, 255),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, washPaint)
+        }
 
+        // Conical white light beam shooting upward
+        val headTopY = h * 0.64f
+        val beamTopY = h * 0.25f
+        val baseHalfW = w * 0.095f
+        val topHalfW = w * (0.14f + 0.28f * spreadFraction)
+
+        if (isTorchOn && brightnessFraction > 0.01f) {
             beamPath.reset()
-            beamPath.moveTo(w / 2f - topHalfW, baseY)
-            beamPath.lineTo(w / 2f - spreadHalfW, topY)
-            beamPath.lineTo(w / 2f + spreadHalfW, topY)
-            beamPath.lineTo(w / 2f + topHalfW, baseY)
+            beamPath.moveTo(cx - baseHalfW, headTopY)
+            beamPath.lineTo(cx - topHalfW, beamTopY)
+            beamPath.lineTo(cx + topHalfW, beamTopY)
+            beamPath.lineTo(cx + baseHalfW, headTopY)
             beamPath.close()
 
-            val alpha = (60 + (170 * brightnessFraction)).roundToInt().coerceIn(0, 255)
+            val coreAlpha = (80 + (175 * brightnessFraction)).roundToInt().coerceIn(0, 255)
             beamPaint.shader = LinearGradient(
-                w / 2f, baseY, w / 2f, topY,
-                Color.argb(alpha, 255, 220, 140),
-                Color.argb(0, 255, 220, 140),
+                cx, headTopY, cx, beamTopY,
+                Color.argb(coreAlpha, 255, 255, 255),
+                Color.argb(0, 255, 255, 255),
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(beamPath, beamPaint)
         }
 
-        // Torch icon body
-        val cx = w / 2f
-        val headTop = h * 0.44f
-        val headBottom = h * 0.51f
-        val bodyBottom = h * 0.68f
-        torchBodyPaint.color = if (isTorchOn) Color.WHITE else Color.parseColor("#9A9EA8")
+        // Curved arc track at the top
+        val arcRadius = w * 0.58f
+        val arcCenterY = h * 0.26f + arcRadius
+        arcRect.set(
+            cx - arcRadius,
+            arcCenterY - arcRadius,
+            cx + arcRadius,
+            arcCenterY + arcRadius
+        )
+        val startAngle = 228f
+        val sweepAngle = 84f
+        canvas.drawArc(arcRect, startAngle, sweepAngle, false, arcTrackPaint)
 
-        // Head
-        rect.set(cx - w * 0.11f, headTop, cx + w * 0.11f, headBottom)
-        canvas.drawRoundRect(rect, 12f, 12f, torchBodyPaint)
+        // Active bright arc proportional to brightness
+        val activeSweep = if (isTorchOn) sweepAngle * brightnessFraction else 0f
+        if (activeSweep > 1f) {
+            val activeStart = startAngle + (sweepAngle - activeSweep) / 2f
+            canvas.drawArc(arcRect, activeStart, activeSweep, false, arcActivePaint)
+        }
 
-        // Handle
-        rect.set(cx - w * 0.065f, headBottom + 6f, cx + w * 0.065f, bodyBottom)
-        canvas.drawRoundRect(rect, 14f, 14f, torchBodyPaint)
+        // Small sun icon at the right end of the arc
+        drawSunIcon(canvas, w * 0.87f, h * 0.36f, w * 0.022f)
 
-        // Brightness slider bar at bottom
-        val padH = w * 0.14f
-        val trackHeight = 28f
-        val trackTop = h * 0.78f
-        trackRect.set(padH, trackTop, w - padH, trackTop + trackHeight)
-        canvas.drawRoundRect(trackRect, trackHeight / 2f, trackHeight / 2f, sliderTrackPaint)
+        // Flashlight icon centered at the bottom
+        torchPaint.color = if (isTorchOn) Color.WHITE else Color.parseColor("#9A9EA8")
 
-        val activeFraction = if (isTorchOn) brightnessFraction else 0f
-        if (activeFraction > 0f) {
-            fillRect.set(
-                padH,
-                trackTop,
-                padH + (w - padH * 2f) * activeFraction,
-                trackTop + trackHeight
-            )
-            canvas.drawRoundRect(fillRect, trackHeight / 2f, trackHeight / 2f, sliderFillPaint)
+        // Torch head
+        val headHalfW = w * 0.095f
+        val headH = h * 0.055f
+        partRect.set(cx - headHalfW, headTopY, cx + headHalfW, headTopY + headH)
+        canvas.drawRoundRect(partRect, 8f, 8f, torchPaint)
+
+        // Torch handle
+        val handleHalfW = w * 0.052f
+        val handleTop = headTopY + headH + h * 0.015f
+        val handleBottom = h * 0.86f
+        partRect.set(cx - handleHalfW, handleTop, cx + handleHalfW, handleBottom)
+        canvas.drawRoundRect(partRect, 14f, 14f, torchPaint)
+    }
+
+    private fun drawSunIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        sunPaint.alpha = if (isTorchOn) 255 else 150
+        sunRayPaint.alpha = if (isTorchOn) 255 else 150
+        canvas.drawCircle(cx, cy, r, sunPaint)
+        val innerR = r * 1.55f
+        val outerR = r * 2.3f
+        for (i in 0 until 8) {
+            val rad = Math.toRadians((i * 45).toDouble())
+            val x1 = cx + (innerR * cos(rad)).toFloat()
+            val y1 = cy + (innerR * sin(rad)).toFloat()
+            val x2 = cx + (outerR * cos(rad)).toFloat()
+            val y2 = cy + (outerR * sin(rad)).toFloat()
+            canvas.drawLine(x1, y1, x2, y2, sunRayPaint)
         }
     }
 
@@ -154,17 +211,17 @@ class IosTorchCardView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = downY - event.y
-                if (abs(dx) > 12f || abs(dy) > 12f) {
+                if (abs(dx) > 10f || abs(dy) > 10f) {
                     isDragging = true
                 }
                 if (isDragging) {
                     if (abs(dy) >= abs(dx)) {
-                        val delta = dy / (height * 0.65f)
+                        val delta = dy / (height * 0.55f)
                         brightnessFraction = (brightnessFraction + delta).coerceIn(0f, 1f)
                         isTorchOn = brightnessFraction > 0.02f
                         onBrightnessChanged?.invoke(brightnessFraction)
                     } else {
-                        val delta = dx / (width * 0.8f)
+                        val delta = dx / (width * 0.7f)
                         spreadFraction = (spreadFraction + delta).coerceIn(0f, 1f)
                         onSpreadChanged?.invoke(spreadFraction)
                     }
